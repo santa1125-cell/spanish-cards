@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>日スペ単語帳</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #f5f5f0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 1rem 1rem 3rem; }
+  h1 { font-size: 16px; font-weight: 600; color: #333; margin-bottom: 0.75rem; }
+
+  .cats { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; max-width: 420px; margin-bottom: 0.9rem; }
+  .cat-btn { padding: 5px 11px; border-radius: 20px; border: 1px solid #ddd; background: #fff; font-size: 12px; color: #555; cursor: pointer; white-space: nowrap; touch-action: manipulation; }
+  .cat-btn.active { background: #1a8f5f; color: #fff; border-color: #1a8f5f; }
+
+  .top-bar { display: flex; justify-content: space-between; align-items: center; width: 100%; max-width: 420px; margin-bottom: 0.6rem; }
+  .counter { font-size: 13px; color: #999; }
+  .tts-badge { font-size: 11px; color: #aaa; }
+  .tts-badge.on { color: #1a8f5f; }
+
+  .progress-bar { width: 100%; max-width: 420px; height: 4px; background: #ddd; border-radius: 2px; margin-bottom: 0.9rem; overflow: hidden; }
+  .progress-fill { height: 100%; background: #1a8f5f; border-radius: 2px; transition: width 0.35s; }
+
+  /* Card */
+  .scene { width: 100%; max-width: 420px; height: 210px; perspective: 1000px; margin-bottom: 1rem; cursor: pointer; touch-action: manipulation; }
+  .card-inner { width: 100%; height: 100%; position: relative; transform-style: preserve-3d; transition: transform 0.42s cubic-bezier(0.4,0,0.2,1); }
+  .card-inner.flipped { transform: rotateY(180deg); }
+  .face { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 1.25rem; }
+  .front { background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,0.10); }
+  .back  { background: #e6f7f0; box-shadow: 0 2px 12px rgba(0,0,0,0.10); transform: rotateY(180deg); }
+  .cat-badge { font-size: 10px; padding: 3px 9px; border-radius: 10px; background: #f0f0f0; color: #888; }
+  .back .cat-badge { background: #c2ebd8; color: #0a5c3a; }
+  .card-lang { font-size: 10px; color: #ccc; text-transform: uppercase; letter-spacing: 0.08em; }
+  .back .card-lang { color: #3a9e75; }
+  .card-word { font-size: 30px; font-weight: 600; color: #222; text-align: center; line-height: 1.2; }
+  .back .card-word { color: #0a5c3a; font-size: 27px; }
+  .card-hint { font-size: 12px; color: #3a9e75; }
+  .card-tap  { font-size: 11px; color: #ccc; }
+  .back-row  { display: flex; align-items: center; gap: 8px; }
+  .speak-btn { background: #c2ebd8; border: none; border-radius: 50%; width: 34px; height: 34px; font-size: 17px; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; touch-action: manipulation; }
+  .speak-btn:active { background: #9fd8c0; }
+
+  /* Navigation */
+  .nav-row { display: flex; gap: 10px; width: 100%; max-width: 420px; margin-bottom: 0.75rem; align-items: center; }
+  .btn-nav { flex: 1; padding: 14px 10px; border: none; border-radius: 14px; font-size: 20px; cursor: pointer; background: #fff; color: #333; border: 1px solid #e0e0e0; touch-action: manipulation; transition: background 0.1s; }
+  .btn-nav:active { background: #eee; }
+  .btn-nav:disabled { opacity: 0.25; cursor: default; }
+  .btn-flip { flex: 2; padding: 14px; border: none; border-radius: 14px; font-size: 14px; font-weight: 600; cursor: pointer; background: #1a8f5f; color: #fff; touch-action: manipulation; transition: background 0.1s; }
+  .btn-flip:active { background: #157a50; }
+  .btn-flip.flipped { background: #e6f7f0; color: #0a5c3a; }
+
+  .action-row { display: flex; gap: 8px; width: 100%; max-width: 420px; }
+  .btn-a { flex: 1; padding: 11px; background: #fff; border: 1px solid #e0e0e0; border-radius: 10px; font-size: 13px; color: #555; cursor: pointer; touch-action: manipulation; }
+  .btn-a:active { background: #f0f0f0; }
+
+  /* Done */
+  #done { display: none; flex-direction: column; align-items: center; gap: 14px; width: 100%; max-width: 420px; padding-top: 2rem; }
+  .done-icon { font-size: 56px; }
+  .done-title { font-size: 20px; font-weight: 600; color: #333; }
+  .done-sub { font-size: 14px; color: #888; text-align: center; }
+  .btn-restart { width: 100%; padding: 15px; background: #1a8f5f; color: #fff; border: none; border-radius: 14px; font-size: 15px; font-weight: 600; cursor: pointer; touch-action: manipulation; }
+</style>
+</head>
+<body>
+<h1>🇯🇵 → 🇪🇸 スペイン語単語帳</h1>
+
+<div class="cats">
+  <button class="cat-btn active" data-cat="all"           onclick="selectCat(this)">すべて</button>
+  <button class="cat-btn"        data-cat="日常会話"       onclick="selectCat(this)">日常会話</button>
+  <button class="cat-btn"        data-cat="旅行・観光"     onclick="selectCat(this)">旅行・観光</button>
+  <button class="cat-btn"        data-cat="食べ物・飲み物" onclick="selectCat(this)">食べ物・飲み物</button>
+  <button class="cat-btn"        data-cat="数字・時間"     onclick="selectCat(this)">数字・時間</button>
+  <button class="cat-btn"        data-cat="動詞"           onclick="selectCat(this)">動詞</button>
+  <button class="cat-btn"        data-cat="形容詞"         onclick="selectCat(this)">形容詞</button>
+  <button class="cat-btn"        data-cat="身体・健康"     onclick="selectCat(this)">身体・健康</button>
+  <button class="cat-btn"        data-cat="家族・人"       onclick="selectCat(this)">家族・人</button>
+  <button class="cat-btn"        data-cat="天気・自然"     onclick="selectCat(this)">天気・自然</button>
+  <button class="cat-btn"        data-cat="色・形"         onclick="selectCat(this)">色・形</button>
+  <button class="cat-btn"        data-cat="買い物"         onclick="selectCat(this)">買い物</button>
+</div>
+
+<div id="study">
+  <div class="top-bar">
+    <span class="counter" id="counter">1 / 295</span>
+    <span class="tts-badge" id="tts-badge">🔊 読み上げ準備中…</span>
+  </div>
+  <div class="progress-bar"><div class="progress-fill" id="prog" style="width:0%"></div></div>
+
+  <div class="scene" id="scene" onclick="toggleFlip()">
+    <div class="card-inner" id="ci">
+      <div class="face front">
+        <span class="cat-badge" id="fc"></span>
+        <span class="card-lang">日本語</span>
+        <span class="card-word" id="fw"></span>
+        <span class="card-tap">タップして答えを見る</span>
+      </div>
+      <div class="face back">
+        <span class="cat-badge" id="bc"></span>
+        <span class="card-lang">Español</span>
+        <div class="back-row">
+          <span class="card-word" id="bw"></span>
+          <button class="speak-btn" id="spk" onclick="event.stopPropagation();speakCurrent()">🔊</button>
+        </div>
+        <span class="card-hint" id="bh"></span>
+        <span class="card-tap">タップで表に戻る</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="nav-row">
+    <button class="btn-nav" id="btn-prev" onclick="goPrev()" disabled title="前へ">←</button>
+    <button class="btn-flip" id="btn-flip" onclick="toggleFlip()">答えを見る</button>
+    <button class="btn-nav" id="btn-next" onclick="goNext()" title="次へ">→</button>
+  </div>
+
+  <div class="action-row">
+    <button class="btn-a" onclick="doShuffle()">🔀 シャッフル</button>
+    <button class="btn-a" onclick="reset()">↺ 最初から</button>
+  </div>
+</div>
+
+<div id="done">
+  <div class="done-icon">🎉</div>
+  <div class="done-title">デッキ完了！</div>
+  <div class="done-sub" id="done-sub"></div>
+  <button class="btn-restart" onclick="reset()">もう一度最初から</button>
+</div>
+
+<script>
+// ── 単語データ (295語) ──
+const ALL = [
+  // 日常会話
+  {ja:"ありがとう",es:"Gracias",hint:"グラシアス",cat:"日常会話"},
+  {ja:"どういたしまして",es:"De nada",hint:"デ ナダ",cat:"日常会話"},
+  {ja:"おはようございます",es:"Buenos días",hint:"ブエノス ディアス",cat:"日常会話"},
+  {ja:"こんにちは",es:"Hola",hint:"オラ",cat:"日常会話"},
+  {ja:"こんばんは",es:"Buenas noches",hint:"ブエナス ノチェス",cat:"日常会話"},
+  {ja:"さようなら",es:"Adiós",hint:"アディオス",cat:"日常会話"},
+  {ja:"またね",es:"Hasta luego",hint:"アスタ ルエゴ",cat:"日常会話"},
+  {ja:"はい",es:"Sí",hint:"シ",cat:"日常会話"},
+  {ja:"いいえ",es:"No",hint:"ノ",cat:"日常会話"},
+  {ja:"すみません",es:"Perdón",hint:"ペルドン",cat:"日常会話"},
+  {ja:"ごめんなさい",es:"Lo siento",hint:"ロ シエント",cat:"日常会話"},
+  {ja:"わかりました",es:"Entendido",hint:"エンテンディード",cat:"日常会話"},
+  {ja:"わかりません",es:"No entiendo",hint:"ノ エンティエンド",cat:"日常会話"},
+  {ja:"お元気ですか？",es:"¿Cómo estás?",hint:"コモ エスタス",cat:"日常会話"},
+  {ja:"元気です",es:"Estoy bien",hint:"エストイ ビエン",cat:"日常会話"},
+  {ja:"お願いします",es:"Por favor",hint:"ポル ファボール",cat:"日常会話"},
+  {ja:"いくらですか？",es:"¿Cuánto cuesta?",hint:"クアント クエスタ",cat:"日常会話"},
+  {ja:"高い",es:"Caro",hint:"カーロ",cat:"日常会話"},
+  {ja:"安い",es:"Barato",hint:"バラート",cat:"日常会話"},
+  {ja:"好き",es:"Me gusta",hint:"メ グスタ",cat:"日常会話"},
+  {ja:"嫌い",es:"No me gusta",hint:"ノ メ グスタ",cat:"日常会話"},
+  {ja:"助けてください",es:"Ayuda",hint:"アユーダ",cat:"日常会話"},
+  {ja:"どこですか？",es:"¿Dónde está?",hint:"ドンデ エスタ",cat:"日常会話"},
+  {ja:"トイレはどこ？",es:"¿Dónde está el baño?",hint:"ドンデ エスタ エル バーニョ",cat:"日常会話"},
+  {ja:"私の名前は〜です",es:"Me llamo",hint:"メ ジャモ",cat:"日常会話"},
+  {ja:"〜はありますか？",es:"¿Hay?",hint:"アイ",cat:"日常会話"},
+  {ja:"何時ですか？",es:"¿Qué hora es?",hint:"ケ オラ エス",cat:"日常会話"},
+  {ja:"電話番号",es:"Número de teléfono",hint:"ヌメロ デ テレフォノ",cat:"日常会話"},
+  {ja:"Wi-Fi",es:"WiFi",hint:"ウィフィ",cat:"日常会話"},
+  {ja:"写真を撮ってもいいですか",es:"¿Puedo tomar una foto?",hint:"プエド トマール ウナ フォト",cat:"日常会話"},
+  {ja:"もう一度言ってください",es:"¿Puede repetir?",hint:"プエデ レペティール",cat:"日常会話"},
+  {ja:"ゆっくり話してください",es:"Más despacio por favor",hint:"マス デスパシオ ポル ファボール",cat:"日常会話"},
+  {ja:"英語を話せますか？",es:"¿Habla inglés?",hint:"アブラ イングレス",cat:"日常会話"},
+  {ja:"問題ない",es:"No hay problema",hint:"ノ アイ プロブレマ",cat:"日常会話"},
+  {ja:"すごい！",es:"Increíble",hint:"インクレイブレ",cat:"日常会話"},
+  {ja:"素晴らしい",es:"Maravilloso",hint:"マラビジョーソ",cat:"日常会話"},
+  {ja:"疲れた",es:"Estoy cansado",hint:"エストイ カンサード",cat:"日常会話"},
+  {ja:"眠い",es:"Tengo sueño",hint:"テンゴ スエーニョ",cat:"日常会話"},
+  {ja:"暑い（体感）",es:"Tengo calor",hint:"テンゴ カロール",cat:"日常会話"},
+  {ja:"寒い（体感）",es:"Tengo frío",hint:"テンゴ フリオ",cat:"日常会話"},
+  // 旅行・観光
+  {ja:"空港",es:"Aeropuerto",hint:"アエロプエルト",cat:"旅行・観光"},
+  {ja:"電車",es:"Tren",hint:"トレン",cat:"旅行・観光"},
+  {ja:"バス",es:"Autobús",hint:"アウトブース",cat:"旅行・観光"},
+  {ja:"タクシー",es:"Taxi",hint:"タクシ",cat:"旅行・観光"},
+  {ja:"地下鉄",es:"Metro",hint:"メトロ",cat:"旅行・観光"},
+  {ja:"ホテル",es:"Hotel",hint:"オテル",cat:"旅行・観光"},
+  {ja:"部屋",es:"Habitación",hint:"アビタシオン",cat:"旅行・観光"},
+  {ja:"チェックイン",es:"Entrada",hint:"エントラーダ",cat:"旅行・観光"},
+  {ja:"チェックアウト",es:"Salida",hint:"サリーダ",cat:"旅行・観光"},
+  {ja:"パスポート",es:"Pasaporte",hint:"パサポルテ",cat:"旅行・観光"},
+  {ja:"切符",es:"Billete",hint:"ビジェテ",cat:"旅行・観光"},
+  {ja:"地図",es:"Mapa",hint:"マパ",cat:"旅行・観光"},
+  {ja:"博物館",es:"Museo",hint:"ムセオ",cat:"旅行・観光"},
+  {ja:"教会",es:"Iglesia",hint:"イグレシア",cat:"旅行・観光"},
+  {ja:"ビーチ",es:"Playa",hint:"プラヤ",cat:"旅行・観光"},
+  {ja:"ゴルフ場",es:"Campo de golf",hint:"カンポ デ ゴルフ",cat:"旅行・観光"},
+  {ja:"スペイン",es:"España",hint:"エスパーニャ",cat:"旅行・観光"},
+  {ja:"マラガ",es:"Málaga",hint:"マラガ",cat:"旅行・観光"},
+  {ja:"マドリード",es:"Madrid",hint:"マドリッド",cat:"旅行・観光"},
+  {ja:"バルセロナ",es:"Barcelona",hint:"バルセローナ",cat:"旅行・観光"},
+  {ja:"右",es:"Derecha",hint:"デレーチャ",cat:"旅行・観光"},
+  {ja:"左",es:"Izquierda",hint:"イスキエルダ",cat:"旅行・観光"},
+  {ja:"まっすぐ",es:"Todo recto",hint:"トド レクト",cat:"旅行・観光"},
+  {ja:"近い",es:"Cerca",hint:"セルカ",cat:"旅行・観光"},
+  {ja:"遠い",es:"Lejos",hint:"レホス",cat:"旅行・観光"},
+  {ja:"入口",es:"Entrada",hint:"エントラーダ",cat:"旅行・観光"},
+  {ja:"出口",es:"Salida",hint:"サリーダ",cat:"旅行・観光"},
+  {ja:"予約",es:"Reserva",hint:"レセルバ",cat:"旅行・観光"},
+  {ja:"観光案内所",es:"Oficina de turismo",hint:"オフィシナ デ トゥリスモ",cat:"旅行・観光"},
+  {ja:"お土産",es:"Recuerdo",hint:"レクエルド",cat:"旅行・観光"},
+  {ja:"両替",es:"Cambio de moneda",hint:"カンビオ デ モネダ",cat:"旅行・観光"},
+  {ja:"銀行",es:"Banco",hint:"バンコ",cat:"旅行・観光"},
+  {ja:"警察",es:"Policía",hint:"ポリシア",cat:"旅行・観光"},
+  {ja:"病院",es:"Hospital",hint:"オスピタル",cat:"旅行・観光"},
+  {ja:"薬局",es:"Farmacia",hint:"ファルマシア",cat:"旅行・観光"},
+  // 食べ物・飲み物
+  {ja:"水",es:"Agua",hint:"アグア",cat:"食べ物・飲み物"},
+  {ja:"ワイン",es:"Vino",hint:"ビーノ",cat:"食べ物・飲み物"},
+  {ja:"赤ワイン",es:"Vino tinto",hint:"ビーノ ティント",cat:"食べ物・飲み物"},
+  {ja:"白ワイン",es:"Vino blanco",hint:"ビーノ ブランコ",cat:"食べ物・飲み物"},
+  {ja:"ビール",es:"Cerveza",hint:"セルベサ",cat:"食べ物・飲み物"},
+  {ja:"コーヒー",es:"Café",hint:"カフェ",cat:"食べ物・飲み物"},
+  {ja:"ジュース",es:"Zumo",hint:"スモ",cat:"食べ物・飲み物"},
+  {ja:"牛乳",es:"Leche",hint:"レチェ",cat:"食べ物・飲み物"},
+  {ja:"パン",es:"Pan",hint:"パン",cat:"食べ物・飲み物"},
+  {ja:"肉",es:"Carne",hint:"カルネ",cat:"食べ物・飲み物"},
+  {ja:"鶏肉",es:"Pollo",hint:"ポジョ",cat:"食べ物・飲み物"},
+  {ja:"魚",es:"Pescado",hint:"ペスカード",cat:"食べ物・飲み物"},
+  {ja:"野菜",es:"Verdura",hint:"ベルドゥーラ",cat:"食べ物・飲み物"},
+  {ja:"果物",es:"Fruta",hint:"フルータ",cat:"食べ物・飲み物"},
+  {ja:"卵",es:"Huevo",hint:"ウエボ",cat:"食べ物・飲み物"},
+  {ja:"タパス",es:"Tapas",hint:"タパス",cat:"食べ物・飲み物"},
+  {ja:"パエリア",es:"Paella",hint:"パエジャ",cat:"食べ物・飲み物"},
+  {ja:"ハモン",es:"Jamón",hint:"ハモン",cat:"食べ物・飲み物"},
+  {ja:"チーズ",es:"Queso",hint:"ケソ",cat:"食べ物・飲み物"},
+  {ja:"デザート",es:"Postre",hint:"ポストレ",cat:"食べ物・飲み物"},
+  {ja:"アイスクリーム",es:"Helado",hint:"エラード",cat:"食べ物・飲み物"},
+  {ja:"おいしい",es:"Delicioso",hint:"デリシオソ",cat:"食べ物・飲み物"},
+  {ja:"辛い",es:"Picante",hint:"ピカンテ",cat:"食べ物・飲み物"},
+  {ja:"甘い",es:"Dulce",hint:"ドゥルセ",cat:"食べ物・飲み物"},
+  {ja:"塩辛い",es:"Salado",hint:"サラード",cat:"食べ物・飲み物"},
+  {ja:"レストラン",es:"Restaurante",hint:"レスタウランテ",cat:"食べ物・飲み物"},
+  {ja:"メニュー",es:"Menú",hint:"メヌー",cat:"食べ物・飲み物"},
+  {ja:"注文する",es:"Pedir",hint:"ペディール",cat:"食べ物・飲み物"},
+  {ja:"会計をお願い",es:"La cuenta por favor",hint:"ラ クエンタ ポル ファボール",cat:"食べ物・飲み物"},
+  {ja:"朝食",es:"Desayuno",hint:"デサジュノ",cat:"食べ物・飲み物"},
+  {ja:"昼食",es:"Almuerzo",hint:"アルムエルソ",cat:"食べ物・飲み物"},
+  {ja:"夕食",es:"Cena",hint:"セナ",cat:"食べ物・飲み物"},
+  {ja:"塩",es:"Sal",hint:"サル",cat:"食べ物・飲み物"},
+  {ja:"砂糖",es:"Azúcar",hint:"アスカール",cat:"食べ物・飲み物"},
+  {ja:"油",es:"Aceite",hint:"アセイテ",cat:"食べ物・飲み物"},
+  // 数字・時間
+  {ja:"1",es:"Uno",hint:"ウノ",cat:"数字・時間"},
+  {ja:"2",es:"Dos",hint:"ドス",cat:"数字・時間"},
+  {ja:"3",es:"Tres",hint:"トレス",cat:"数字・時間"},
+  {ja:"4",es:"Cuatro",hint:"クアトロ",cat:"数字・時間"},
+  {ja:"5",es:"Cinco",hint:"シンコ",cat:"数字・時間"},
+  {ja:"6",es:"Seis",hint:"セイス",cat:"数字・時間"},
+  {ja:"7",es:"Siete",hint:"シエテ",cat:"数字・時間"},
+  {ja:"8",es:"Ocho",hint:"オチョ",cat:"数字・時間"},
+  {ja:"9",es:"Nueve",hint:"ヌエベ",cat:"数字・時間"},
+  {ja:"10",es:"Diez",hint:"ディエス",cat:"数字・時間"},
+  {ja:"11",es:"Once",hint:"オンセ",cat:"数字・時間"},
+  {ja:"12",es:"Doce",hint:"ドセ",cat:"数字・時間"},
+  {ja:"20",es:"Veinte",hint:"ベインテ",cat:"数字・時間"},
+  {ja:"30",es:"Treinta",hint:"トレインタ",cat:"数字・時間"},
+  {ja:"50",es:"Cincuenta",hint:"シンクエンタ",cat:"数字・時間"},
+  {ja:"100",es:"Cien",hint:"シエン",cat:"数字・時間"},
+  {ja:"1000",es:"Mil",hint:"ミル",cat:"数字・時間"},
+  {ja:"今日",es:"Hoy",hint:"オイ",cat:"数字・時間"},
+  {ja:"明日",es:"Mañana",hint:"マニャーナ",cat:"数字・時間"},
+  {ja:"昨日",es:"Ayer",hint:"アジェール",cat:"数字・時間"},
+  {ja:"今",es:"Ahora",hint:"アオラ",cat:"数字・時間"},
+  {ja:"朝",es:"La mañana",hint:"ラ マニャーナ",cat:"数字・時間"},
+  {ja:"昼",es:"Mediodía",hint:"メディオディア",cat:"数字・時間"},
+  {ja:"夜",es:"La noche",hint:"ラ ノチェ",cat:"数字・時間"},
+  {ja:"月曜日",es:"Lunes",hint:"ルネス",cat:"数字・時間"},
+  {ja:"火曜日",es:"Martes",hint:"マルテス",cat:"数字・時間"},
+  {ja:"水曜日",es:"Miércoles",hint:"ミエルコレス",cat:"数字・時間"},
+  {ja:"木曜日",es:"Jueves",hint:"フエベス",cat:"数字・時間"},
+  {ja:"金曜日",es:"Viernes",hint:"ビエルネス",cat:"数字・時間"},
+  {ja:"土曜日",es:"Sábado",hint:"サバード",cat:"数字・時間"},
+  {ja:"日曜日",es:"Domingo",hint:"ドミンゴ",cat:"数字・時間"},
+  {ja:"週末",es:"Fin de semana",hint:"フィン デ セマーナ",cat:"数字・時間"},
+  {ja:"先週",es:"La semana pasada",hint:"ラ セマーナ パサーダ",cat:"数字・時間"},
+  {ja:"来週",es:"La semana que viene",hint:"ラ セマーナ ケ ビエネ",cat:"数字・時間"},
+  {ja:"年",es:"Año",hint:"アーニョ",cat:"数字・時間"},
+  // 動詞
+  {ja:"行く",es:"Ir",hint:"イール",cat:"動詞"},
+  {ja:"来る",es:"Venir",hint:"ベニール",cat:"動詞"},
+  {ja:"食べる",es:"Comer",hint:"コメール",cat:"動詞"},
+  {ja:"飲む",es:"Beber",hint:"ベベール",cat:"動詞"},
+  {ja:"話す",es:"Hablar",hint:"アブラール",cat:"動詞"},
+  {ja:"聞く",es:"Escuchar",hint:"エスクチャール",cat:"動詞"},
+  {ja:"見る",es:"Ver",hint:"ベール",cat:"動詞"},
+  {ja:"読む",es:"Leer",hint:"レエール",cat:"動詞"},
+  {ja:"書く",es:"Escribir",hint:"エスクリビール",cat:"動詞"},
+  {ja:"買う",es:"Comprar",hint:"コンプラール",cat:"動詞"},
+  {ja:"売る",es:"Vender",hint:"ベンデール",cat:"動詞"},
+  {ja:"開ける",es:"Abrir",hint:"アブリール",cat:"動詞"},
+  {ja:"閉める",es:"Cerrar",hint:"セラール",cat:"動詞"},
+  {ja:"待つ",es:"Esperar",hint:"エスペラール",cat:"動詞"},
+  {ja:"知っている",es:"Saber",hint:"サベール",cat:"動詞"},
+  {ja:"できる",es:"Poder",hint:"ポデール",cat:"動詞"},
+  {ja:"したい",es:"Querer",hint:"ケレール",cat:"動詞"},
+  {ja:"必要だ",es:"Necesitar",hint:"ネセシタール",cat:"動詞"},
+  {ja:"持つ",es:"Tener",hint:"テネール",cat:"動詞"},
+  {ja:"いる・ある",es:"Estar",hint:"エスタール",cat:"動詞"},
+  {ja:"〜だ・〜である",es:"Ser",hint:"セール",cat:"動詞"},
+  {ja:"働く",es:"Trabajar",hint:"トラバハール",cat:"動詞"},
+  {ja:"住む",es:"Vivir",hint:"ビビール",cat:"動詞"},
+  {ja:"寝る",es:"Dormir",hint:"ドルミール",cat:"動詞"},
+  {ja:"起きる",es:"Levantarse",hint:"レバンタルセ",cat:"動詞"},
+  {ja:"帰る",es:"Volver",hint:"ボルベール",cat:"動詞"},
+  {ja:"出発する",es:"Salir",hint:"サリール",cat:"動詞"},
+  {ja:"着く",es:"Llegar",hint:"ジェガール",cat:"動詞"},
+  {ja:"予約する",es:"Reservar",hint:"レセルバール",cat:"動詞"},
+  {ja:"払う",es:"Pagar",hint:"パガール",cat:"動詞"},
+  {ja:"送る",es:"Enviar",hint:"エンビアール",cat:"動詞"},
+  {ja:"探す",es:"Buscar",hint:"ブスカール",cat:"動詞"},
+  {ja:"休む",es:"Descansar",hint:"デスカンサール",cat:"動詞"},
+  {ja:"楽しむ",es:"Disfrutar",hint:"ディスフルタール",cat:"動詞"},
+  {ja:"思う",es:"Pensar",hint:"ペンサール",cat:"動詞"},
+  // 形容詞
+  {ja:"良い",es:"Bueno",hint:"ブエノ",cat:"形容詞"},
+  {ja:"悪い",es:"Malo",hint:"マーロ",cat:"形容詞"},
+  {ja:"大きい",es:"Grande",hint:"グランデ",cat:"形容詞"},
+  {ja:"小さい",es:"Pequeño",hint:"ペケーニョ",cat:"形容詞"},
+  {ja:"多い",es:"Mucho",hint:"ムーチョ",cat:"形容詞"},
+  {ja:"少ない",es:"Poco",hint:"ポコ",cat:"形容詞"},
+  {ja:"速い",es:"Rápido",hint:"ラピード",cat:"形容詞"},
+  {ja:"遅い",es:"Lento",hint:"レント",cat:"形容詞"},
+  {ja:"新しい",es:"Nuevo",hint:"ヌエボ",cat:"形容詞"},
+  {ja:"古い",es:"Viejo",hint:"ビエホ",cat:"形容詞"},
+  {ja:"熱い",es:"Caliente",hint:"カリエンテ",cat:"形容詞"},
+  {ja:"冷たい",es:"Frío",hint:"フリーオ",cat:"形容詞"},
+  {ja:"難しい",es:"Difícil",hint:"ディフィシル",cat:"形容詞"},
+  {ja:"簡単",es:"Fácil",hint:"ファシル",cat:"形容詞"},
+  {ja:"きれい",es:"Bonito",hint:"ボニート",cat:"形容詞"},
+  {ja:"面白い",es:"Interesante",hint:"インテレサンテ",cat:"形容詞"},
+  {ja:"重要",es:"Importante",hint:"インポルタンテ",cat:"形容詞"},
+  {ja:"忙しい",es:"Ocupado",hint:"オクパード",cat:"形容詞"},
+  {ja:"嬉しい",es:"Alegre",hint:"アレグレ",cat:"形容詞"},
+  {ja:"悲しい",es:"Triste",hint:"トリステ",cat:"形容詞"},
+  {ja:"強い",es:"Fuerte",hint:"フエルテ",cat:"形容詞"},
+  {ja:"弱い",es:"Débil",hint:"デビル",cat:"形容詞"},
+  {ja:"正しい",es:"Correcto",hint:"コレクト",cat:"形容詞"},
+  {ja:"間違い",es:"Incorrecto",hint:"インコレクト",cat:"形容詞"},
+  {ja:"同じ",es:"Igual",hint:"イグアル",cat:"形容詞"},
+  // 身体・健康
+  {ja:"頭",es:"Cabeza",hint:"カベサ",cat:"身体・健康"},
+  {ja:"目",es:"Ojo",hint:"オホ",cat:"身体・健康"},
+  {ja:"耳",es:"Oreja",hint:"オレハ",cat:"身体・健康"},
+  {ja:"口",es:"Boca",hint:"ボカ",cat:"身体・健康"},
+  {ja:"鼻",es:"Nariz",hint:"ナリス",cat:"身体・健康"},
+  {ja:"手",es:"Mano",hint:"マノ",cat:"身体・健康"},
+  {ja:"足",es:"Pie",hint:"ピエ",cat:"身体・健康"},
+  {ja:"背中",es:"Espalda",hint:"エスパルダ",cat:"身体・健康"},
+  {ja:"お腹",es:"Estómago",hint:"エストマゴ",cat:"身体・健康"},
+  {ja:"心臓",es:"Corazón",hint:"コラソン",cat:"身体・健康"},
+  {ja:"痛い",es:"Me duele",hint:"メ ドゥエレ",cat:"身体・健康"},
+  {ja:"熱がある",es:"Tengo fiebre",hint:"テンゴ フィエブレ",cat:"身体・健康"},
+  {ja:"風邪",es:"Resfriado",hint:"レスフリアード",cat:"身体・健康"},
+  {ja:"薬",es:"Medicamento",hint:"メディカメント",cat:"身体・健康"},
+  {ja:"医者",es:"Médico",hint:"メディコ",cat:"身体・健康"},
+  {ja:"救急",es:"Urgencias",hint:"ウルヘンシアス",cat:"身体・健康"},
+  {ja:"アレルギー",es:"Alergia",hint:"アレルヒア",cat:"身体・健康"},
+  {ja:"健康",es:"Salud",hint:"サルード",cat:"身体・健康"},
+  {ja:"保険",es:"Seguro",hint:"セグーロ",cat:"身体・健康"},
+  {ja:"歯",es:"Diente",hint:"ディエンテ",cat:"身体・健康"},
+  // 家族・人
+  {ja:"家族",es:"Familia",hint:"ファミリア",cat:"家族・人"},
+  {ja:"父",es:"Padre",hint:"パドレ",cat:"家族・人"},
+  {ja:"母",es:"Madre",hint:"マドレ",cat:"家族・人"},
+  {ja:"息子",es:"Hijo",hint:"イホ",cat:"家族・人"},
+  {ja:"娘",es:"Hija",hint:"イハ",cat:"家族・人"},
+  {ja:"兄・弟",es:"Hermano",hint:"エルマノ",cat:"家族・人"},
+  {ja:"姉・妹",es:"Hermana",hint:"エルマナ",cat:"家族・人"},
+  {ja:"夫",es:"Marido",hint:"マリード",cat:"家族・人"},
+  {ja:"妻",es:"Esposa",hint:"エスポサ",cat:"家族・人"},
+  {ja:"友人",es:"Amigo",hint:"アミーゴ",cat:"家族・人"},
+  {ja:"男性",es:"Hombre",hint:"オンブレ",cat:"家族・人"},
+  {ja:"女性",es:"Mujer",hint:"ムヘール",cat:"家族・人"},
+  {ja:"子供",es:"Niño",hint:"ニーニョ",cat:"家族・人"},
+  {ja:"大人",es:"Adulto",hint:"アドゥルト",cat:"家族・人"},
+  {ja:"先生",es:"Profesor",hint:"プロフェソール",cat:"家族・人"},
+  {ja:"同僚",es:"Colega",hint:"コレガ",cat:"家族・人"},
+  {ja:"上司",es:"Jefe",hint:"ヘフェ",cat:"家族・人"},
+  {ja:"お客さん",es:"Cliente",hint:"クリエンテ",cat:"家族・人"},
+  {ja:"隣人",es:"Vecino",hint:"ベシーノ",cat:"家族・人"},
+  {ja:"祖父母",es:"Abuelos",hint:"アブエロス",cat:"家族・人"},
+  // 天気・自然
+  {ja:"天気",es:"Tiempo",hint:"ティエンポ",cat:"天気・自然"},
+  {ja:"晴れ",es:"Soleado",hint:"ソレアード",cat:"天気・自然"},
+  {ja:"雨",es:"Lluvia",hint:"ジュビア",cat:"天気・自然"},
+  {ja:"雪",es:"Nieve",hint:"ニエベ",cat:"天気・自然"},
+  {ja:"風",es:"Viento",hint:"ビエント",cat:"天気・自然"},
+  {ja:"曇り",es:"Nublado",hint:"ヌブラード",cat:"天気・自然"},
+  {ja:"暑い",es:"Hace calor",hint:"アセ カロール",cat:"天気・自然"},
+  {ja:"寒い",es:"Hace frío",hint:"アセ フリオ",cat:"天気・自然"},
+  {ja:"海",es:"Mar",hint:"マール",cat:"天気・自然"},
+  {ja:"山",es:"Montaña",hint:"モンターニャ",cat:"天気・自然"},
+  {ja:"川",es:"Río",hint:"リーオ",cat:"天気・自然"},
+  {ja:"空",es:"Cielo",hint:"シエロ",cat:"天気・自然"},
+  {ja:"太陽",es:"Sol",hint:"ソル",cat:"天気・自然"},
+  {ja:"月",es:"Luna",hint:"ルーナ",cat:"天気・自然"},
+  {ja:"星",es:"Estrella",hint:"エストレジャ",cat:"天気・自然"},
+  {ja:"花",es:"Flor",hint:"フロール",cat:"天気・自然"},
+  {ja:"木",es:"Árbol",hint:"アルボル",cat:"天気・自然"},
+  {ja:"公園",es:"Parque",hint:"パルケ",cat:"天気・自然"},
+  {ja:"地震",es:"Terremoto",hint:"テレモート",cat:"天気・自然"},
+  {ja:"台風",es:"Tifón",hint:"ティフォン",cat:"天気・自然"},
+  // 色・形
+  {ja:"赤",es:"Rojo",hint:"ロホ",cat:"色・形"},
+  {ja:"青",es:"Azul",hint:"アスール",cat:"色・形"},
+  {ja:"緑",es:"Verde",hint:"ベルデ",cat:"色・形"},
+  {ja:"黄色",es:"Amarillo",hint:"アマリジョ",cat:"色・形"},
+  {ja:"白",es:"Blanco",hint:"ブランコ",cat:"色・形"},
+  {ja:"黒",es:"Negro",hint:"ネグロ",cat:"色・形"},
+  {ja:"茶色",es:"Marrón",hint:"マロン",cat:"色・形"},
+  {ja:"ピンク",es:"Rosa",hint:"ローサ",cat:"色・形"},
+  {ja:"紫",es:"Morado",hint:"モラード",cat:"色・形"},
+  {ja:"灰色",es:"Gris",hint:"グリス",cat:"色・形"},
+  {ja:"丸い",es:"Redondo",hint:"レドンド",cat:"色・形"},
+  {ja:"四角い",es:"Cuadrado",hint:"クアドラード",cat:"色・形"},
+  {ja:"長い",es:"Largo",hint:"ラルゴ",cat:"色・形"},
+  {ja:"短い",es:"Corto",hint:"コルト",cat:"色・形"},
+  {ja:"細い",es:"Delgado",hint:"デルガード",cat:"色・形"},
+  // 買い物
+  {ja:"店",es:"Tienda",hint:"ティエンダ",cat:"買い物"},
+  {ja:"スーパー",es:"Supermercado",hint:"スペルメルカード",cat:"買い物"},
+  {ja:"値段",es:"Precio",hint:"プレシオ",cat:"買い物"},
+  {ja:"割引",es:"Descuento",hint:"デスクエント",cat:"買い物"},
+  {ja:"レジ",es:"Caja",hint:"カハ",cat:"買い物"},
+  {ja:"カード払い",es:"Pago con tarjeta",hint:"パゴ コン タルヘタ",cat:"買い物"},
+  {ja:"現金払い",es:"Pago en efectivo",hint:"パゴ エン エフェクティボ",cat:"買い物"},
+  {ja:"領収書",es:"Recibo",hint:"レシボ",cat:"買い物"},
+  {ja:"サイズ",es:"Talla",hint:"タジャ",cat:"買い物"},
+  {ja:"試着する",es:"Probarse",hint:"プロバルセ",cat:"買い物"},
+  {ja:"在庫なし",es:"Agotado",hint:"アゴタード",cat:"買い物"},
+  {ja:"袋",es:"Bolsa",hint:"ボルサ",cat:"買い物"},
+  {ja:"おつり",es:"Cambio",hint:"カンビオ",cat:"買い物"},
+  {ja:"市場",es:"Mercado",hint:"メルカード",cat:"買い物"},
+  {ja:"高級品",es:"Artículo de lujo",hint:"アルティクロ デ ルホ",cat:"買い物"},
+];
+
+// ── TTS (Android Chrome 対応) ──
+let ttsReady = false;
+let esVoice = null;
+
+function initTTS() {
+  if (!('speechSynthesis' in window)) return;
+  function pickVoice() {
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return;
+    // es-ES を優先、なければ es-* 、なければ es
+    esVoice =
+      voices.find(v => v.lang === 'es-ES') ||
+      voices.find(v => v.lang.startsWith('es-')) ||
+      voices.find(v => v.lang.startsWith('es')) ||
+      null;
+    ttsReady = true;
+    const badge = document.getElementById('tts-badge');
+    if (badge) {
+      badge.textContent = esVoice ? '🔊 読み上げ ON' : '🔊 音声なし';
+      badge.className = 'tts-badge' + (esVoice ? ' on' : '');
+    }
+  }
+  pickVoice();
+  // Android Chrome では非同期でロードされる
+  if (window.speechSynthesis.onvoiceschanged !== undefined) {
+    window.speechSynthesis.onvoiceschanged = pickVoice;
+  }
+}
+
+function speak(text) {
+  if (!ttsReady || !esVoice) return;
+  try {
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.voice = esVoice;
+    u.lang  = esVoice.lang;
+    u.rate  = 0.88;
+    u.pitch = 1;
+    // Android Chrome はわずかな遅延が必要
+    setTimeout(() => window.speechSynthesis.speak(u), 50);
+  } catch(e) {}
+}
+
+function speakCurrent() { speak(deck[idx] && deck[idx].es); }
+
+// ── State ──
+let deck = [], idx = 0, flipped = false, currentCat = 'all';
+
+function shuffle(a) {
+  const b = [...a];
+  for (let i = b.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [b[i], b[j]] = [b[j], b[i]];
+  }
+  return b;
+}
+
+function selectCat(btn) {
+  currentCat = btn.dataset.cat;
+  document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  start(currentCat === 'all' ? ALL : ALL.filter(c => c.cat === currentCat));
+}
+
+function start(cards) {
+  deck = shuffle(cards);
+  idx = 0; flipped = false;
+  document.getElementById('ci').classList.remove('flipped');
+  document.getElementById('done').style.display = 'none';
+  document.getElementById('study').style.display = 'block';
+  updateFlipBtn();
+  render();
+}
+
+function render() {
+  if (idx >= deck.length) { showDone(); return; }
+  const c = deck[idx];
+  document.getElementById('fw').textContent = c.ja;
+  document.getElementById('bw').textContent = c.es;
+  document.getElementById('bh').textContent = c.hint;
+  document.getElementById('fc').textContent = c.cat;
+  document.getElementById('bc').textContent = c.cat;
+  const n = deck.length;
+  document.getElementById('counter').textContent = (idx + 1) + ' / ' + n;
+  document.getElementById('prog').style.width = Math.max(Math.round((idx + 1) / n * 100), 1) + '%';
+  document.getElementById('btn-prev').disabled = (idx === 0);
+  document.getElementById('btn-next').disabled = false;
+}
+
+function updateFlipBtn() {
+  const btn = document.getElementById('btn-flip');
+  btn.textContent = flipped ? '表に戻す' : '答えを見る';
+  btn.className = 'btn-flip' + (flipped ? ' flipped' : '');
+}
+
+function toggleFlip() {
+  flipped = !flipped;
+  document.getElementById('ci').classList.toggle('flipped', flipped);
+  updateFlipBtn();
+  if (flipped) speak(deck[idx] && deck[idx].es);
+}
+
+function goNext() {
+  if (idx >= deck.length - 1) { showDone(); return; }
+  idx++; flipped = false;
+  document.getElementById('ci').classList.remove('flipped');
+  updateFlipBtn();
+  render();
+}
+
+function goPrev() {
+  if (idx <= 0) return;
+  idx--; flipped = false;
+  document.getElementById('ci').classList.remove('flipped');
+  updateFlipBtn();
+  render();
+}
+
+function doShuffle() {
+  deck = shuffle(deck); idx = 0; flipped = false;
+  document.getElementById('ci').classList.remove('flipped');
+  updateFlipBtn();
+  render();
+}
+
+function reset() {
+  start(currentCat === 'all' ? ALL : ALL.filter(c => c.cat === currentCat));
+}
+
+function showDone() {
+  document.getElementById('study').style.display = 'none';
+  document.getElementById('done').style.display = 'flex';
+  document.getElementById('done-sub').textContent =
+    deck.length + '語のカードをすべて確認しました！';
+}
+
+// 初期化
+initTTS();
+start(ALL);
+</script>
+</body>
+</html>
